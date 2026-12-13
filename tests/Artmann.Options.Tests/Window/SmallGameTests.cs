@@ -68,6 +68,7 @@ public sealed class SmallGameTests
         Assert.Contains(run.ShownText, t => t.Text == "50%");
     }
 
+#if SUPER_RIGHT_CLICK
     [Fact]
     public void Right_Click_Resets_A_Toggle_To_Its_Default()
     {
@@ -80,6 +81,7 @@ public sealed class SmallGameTests
 
         Assert.False(window.Options.VSync);
     }
+#endif
 
     [Fact]
     public void A_Confirmation_Is_Shown_And_Can_Be_Kept()

@@ -33,6 +33,7 @@ public sealed class PlainControlsTests
         Assert.Equal("Low", run.Element("Quality").Value);
     }
 
+#if SUPER_RIGHT_CLICK
     [Fact]
     public void Right_Click_Resets_A_Dropdown_To_Its_Default()
     {
@@ -45,6 +46,7 @@ public sealed class PlainControlsTests
 
         Assert.Equal("low", window.Options.Quality);
     }
+#endif
 
     [Fact]
     public void Typing_In_A_Text_Row_Changes_The_Working_Copy()
@@ -59,6 +61,7 @@ public sealed class PlainControlsTests
         Assert.Equal("Ada", window.Options.Name);
     }
 
+#if SUPER_RIGHT_CLICK
     [Fact]
     public void Right_Click_Resets_A_Text_Row_To_Its_Default()
     {
@@ -71,6 +74,7 @@ public sealed class PlainControlsTests
 
         Assert.Equal("nobody", window.Options.Name);
     }
+#endif
 
     [Fact]
     public void Pressing_The_Slider_Track_Sets_The_Value_And_Its_Text()
@@ -104,6 +108,7 @@ public sealed class PlainControlsTests
         Assert.Equal(0.2f, window.Options.Volume, 1);
     }
 
+#if SUPER_RIGHT_CLICK
     [Fact]
     public void Right_Click_Resets_The_Slider_To_Its_Default()
     {
@@ -116,4 +121,5 @@ public sealed class PlainControlsTests
 
         Assert.Equal(0.5f, window.Options.Volume, 3);
     }
+#endif
 }

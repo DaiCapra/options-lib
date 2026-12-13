@@ -9,4 +9,11 @@
     <SuperRoot Condition="'$(SuperRoot)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\..\super\src\Super\Super.csproj')">$(MSBuildThisFileDirectory)..\..\..\super</SuperRoot>
   </PropertyGroup>
 
+  <!-- Super isn't pinned: the plain controls reset a row on right click only with a Super that has OnRightClick. -->
+  <PropertyGroup>
+    <_SuperControlExtensions>$(SuperRoot)\src\Super\Ui\ControlExtensions.cs</_SuperControlExtensions>
+    <_SuperHasRightClick Condition="Exists('$(_SuperControlExtensions)')">$([System.IO.File]::ReadAllText('$(_SuperControlExtensions)').Contains('OnRightClick'))</_SuperHasRightClick>
+    <DefineConstants Condition="'$(_SuperHasRightClick)' == 'True'">$(DefineConstants);SUPER_RIGHT_CLICK</DefineConstants>
+  </PropertyGroup>
+
 </Project>

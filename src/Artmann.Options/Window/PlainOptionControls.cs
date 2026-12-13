@@ -123,6 +123,11 @@ public sealed class PlainOptionControls : IOptionControls
             control,
         };
 
+    // Right click sets a row back to its default, on a Super that has OnRightClick.
     private static UiView Reset(UiView view, IRowControl control) =>
+#if SUPER_RIGHT_CLICK
         control.Disabled ? view : view.OnRightClick(control.Reset);
+#else
+        view;
+#endif
 }
