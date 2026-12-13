@@ -1,12 +1,9 @@
-using Artmann.Options;
-using Super.Ui;
+using Artmann.Options.Tests.Support;
 
 namespace Artmann.Options.Tests.Window;
 
 public sealed class OptionsWindowTests
 {
-    private sealed record ColorRow(string Id, string LabelKey) : OptionRow<TestOptions>(Id, LabelKey);
-
     private sealed record UnknownRow(string Id, string LabelKey) : OptionRow<TestOptions>(Id, LabelKey);
 
     private static ToggleRow<TestOptions> VSync => Row.Toggle<TestOptions>("VSync", "V-sync", o => o.VSync, (o, v) => o.VSync = v);
@@ -18,11 +15,10 @@ public sealed class OptionsWindowTests
 
     private static (OptionsWindow<TestOptions> Window, FakeStore Store) Make(
         OptionsWindowSettings? settings = null,
-        Action<float>? preview = null,
-        IOptionControls? controls = null)
+        Action<float>? preview = null)
     {
         var store = new FakeStore();
-        var window = new OptionsWindow<TestOptions>(store, controls, settings)
+        var window = new OptionsWindow<TestOptions>(store, settings)
             .Tab("display", VSync, Name)
             .Tab("audio", Volume(preview));
         return (window, store);
@@ -124,9 +120,8 @@ public sealed class OptionsWindowTests
         var (window, _) = Make(preview: heard.Add);
         window.Options.Volume = 0.9f;
 
-        window.Content();
-        var context = new RowContextProbe(window);
-        context.ResetRow("Volume");
+        window.SelectedTab = 1;
+        Visible(window, "Volume").Reset();
 
         Assert.Equal(0.5f, window.Options.Volume);
         Assert.Equal(0.5f, Assert.Single(heard));
@@ -135,25 +130,19 @@ public sealed class OptionsWindowTests
     [Fact]
     public void Search_Hides_Rows_Whose_Label_Does_Not_Match()
     {
-        var counter = new CountingControls();
-        var (window, _) = Make(controls: counter);
+        var (window, _) = Make();
         window.Query = "NAME";
 
-        window.Content();
-
-        Assert.Equal(1, counter.Rows);
+        Assert.Equal(["Name"], window.VisibleRows().Select(c => c.Row.Id));
     }
 
     [Fact]
     public void Search_Uses_The_Match_Function_From_The_Settings()
     {
-        var counter = new CountingControls();
-        var (window, _) = Make(new OptionsWindowSettings { Matches = (_, _) => true }, controls: counter);
+        var (window, _) = Make(new OptionsWindowSettings { Matches = (_, _) => true });
         window.Query = "zzz";
 
-        window.Content();
-
-        Assert.Equal(2, counter.Rows);
+        Assert.Equal(2, window.VisibleRows().Count);
     }
 
     [Fact]
@@ -180,33 +169,6 @@ public sealed class OptionsWindowTests
     }
 
     [Fact]
-    public void An_Undrawable_Row_Kind_Throws_And_Names_The_Kind()
-    {
-        var window = new OptionsWindow<TestOptions>(new FakeStore()).Tab("x", new UnknownRow("a", "A"));
-
-        var error = Assert.Throws<InvalidOperationException>(() => window.Content());
-
-        Assert.Contains("UnknownRow", error.Message);
-    }
-
-    [Fact]
-    public void A_Registered_Custom_Row_Kind_Is_Drawn()
-    {
-        var drawn = 0;
-        var window = new OptionsWindow<TestOptions>(new FakeStore())
-            .Tab("x", new ColorRow("Color", "Colour"))
-            .Draw<ColorRow>((row, context) =>
-            {
-                drawn++;
-                return new Text(context.Options.Color + row.Id);
-            });
-
-        window.Content();
-
-        Assert.Equal(1, drawn);
-    }
-
-    [Fact]
     public void A_Disabled_Row_Ignores_Right_Click()
     {
         var store = new FakeStore();
@@ -214,7 +176,7 @@ public sealed class OptionsWindowTests
         var window = new OptionsWindow<TestOptions>(store).Tab("x", row);
         window.Options.VSync = true;
 
-        new RowContextProbe(window).ResetRow("VSync");
+        Visible(window, "VSync").Reset();
 
         Assert.True(window.Options.VSync);
     }
@@ -269,58 +231,6 @@ public sealed class OptionsWindowTests
         return (new OptionsWindow<TestOptions>(store).Section(section), store);
     }
 
-    /// <summary>Counts the rows a window draws.</summary>
-    private sealed class CountingControls : IOptionControls
-    {
-        public int Rows { get; private set; }
-
-        public UiView Toggle(ToggleControl control) => Count();
-
-        public UiView Slider(SliderControl control) => Count();
-
-        public UiView Dropdown<TValue>(DropdownControl<TValue> control) => Count();
-
-        public UiView Text(TextControl control) => Count();
-
-        public UiView Tabs(IReadOnlyList<string> labels, int selected, Action<int> change, UiView page) => page;
-
-        public UiView Search(string query, string placeholder, Action<string> change) => new Text("");
-
-        public UiView List(IReadOnlyList<UiView> rows) => new VStack();
-
-        public UiView Frame(FrameControl control) => control.Content;
-
-        public UiView Confirm(ConfirmControl control) => new Text("");
-
-        private UiView Count()
-        {
-            Rows++;
-            return new Text("");
-        }
-    }
-
-    /// <summary>Reaches a row's right-click callback through a custom drawer, as a host's own view would.</summary>
-    private sealed class RowContextProbe
-    {
-        private readonly Dictionary<string, Action> _resets = [];
-
-        public RowContextProbe(OptionsWindow<TestOptions> window)
-        {
-            window.Draw<ToggleRow<TestOptions>>((row, c) => Capture(row.Id, c.Reset));
-            window.Draw<SliderRow<TestOptions>>((row, c) => Capture(row.Id, c.Reset));
-            window.SelectedTab = 0;
-            window.Content();
-            window.SelectedTab = 1;
-            window.Content();
-            window.SelectedTab = 0;
-        }
-
-        public void ResetRow(string id) => _resets[id]();
-
-        private UiView Capture(string id, Action reset)
-        {
-            _resets[id] = reset;
-            return new Text(id);
-        }
-    }
+    private static RowContext<TestOptions> Visible(OptionsWindow<TestOptions> window, string id) =>
+        window.VisibleRows().Single(c => c.Row.Id == id);
 }

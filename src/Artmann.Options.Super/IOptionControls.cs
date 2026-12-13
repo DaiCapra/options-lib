@@ -1,6 +1,6 @@
 using Super.Ui;
 
-namespace Artmann.Options;
+namespace Artmann.Options.Super;
 
 /// <summary>What every drawn row has: its id, label, state and the callback for right click.</summary>
 public interface IRowControl
@@ -65,7 +65,7 @@ public sealed record ConfirmControl(string Message, int SecondsLeft, string Keep
 
 /// <summary>
 /// How the window looks. It knows nothing of themes: a game implements it with its own controls, or uses
-/// <see cref="PlainOptionControls"/>. A row kind of the game's own is drawn with <c>OptionsWindow.Draw</c>, not here.
+/// <see cref="PlainOptionControls"/>. A row kind of the game's own is drawn with <c>OptionsView.Draw</c>, not here.
 /// </summary>
 public interface IOptionControls
 {
@@ -90,9 +90,18 @@ public interface IOptionControls
     /// <summary>The scrolled list of rows.</summary>
     UiView List(IReadOnlyList<UiView> rows);
 
-    /// <summary>The frame round the content, with its buttons. Only used by <c>OptionsWindow.View</c>.</summary>
+    /// <summary>A page of rows: the list, with the search bar over it when the tab has one (null when it has none).</summary>
+    UiView Page(UiView? search, UiView list);
+
+    /// <summary>What shows when the window has no tabs.</summary>
+    UiView Empty();
+
+    /// <summary>The frame round the content, with its buttons. Only used by <c>OptionsView.View</c>.</summary>
     UiView Frame(FrameControl control);
 
-    /// <summary>The prompt to keep a change or let it revert. Only used by <c>OptionsWindow.View</c>.</summary>
+    /// <summary>The prompt to keep a change or let it revert. Only used by <c>OptionsView.View</c>.</summary>
     UiView Confirm(ConfirmControl control);
+
+    /// <summary>The prompt over the frame while a change waits to be kept. Only used by <c>OptionsView.View</c>.</summary>
+    UiView Overlay(UiView frame, UiView prompt);
 }

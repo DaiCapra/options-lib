@@ -6,12 +6,4 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="$(SuperRoot)\src\Super\Super.csproj" SetConfiguration="Configuration=Release" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="Artmann.Options.Tests" />
-  </ItemGroup>
-
 </Project>

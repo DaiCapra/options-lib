@@ -1,10 +1,8 @@
-using Super;
-
 namespace Artmann.Options;
 
 /// <summary>
 /// The window and frame options every game has. A game puts one in its own options class. Public fields, as
-/// Super's UserData writes them.
+/// <see cref="JsonOptionsFile{T}"/> writes them.
 /// </summary>
 public sealed record ScreenOptions
 {

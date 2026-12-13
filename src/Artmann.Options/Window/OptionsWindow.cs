@@ -1,12 +1,9 @@
-using Super.Ui;
-
 namespace Artmann.Options;
 
 /// <summary>
-/// The model and view of an options window: tabs of rows, a search bar per tab, a working copy, and Apply, Ok and
-/// Cancel. Host it two ways: <see cref="View"/> draws everything, frame and buttons included, through the controls;
-/// <see cref="Content"/> draws the tabs, search and rows only, for a game with its own frame that calls
-/// <see cref="Apply"/>, <see cref="Ok"/> and <see cref="Cancel"/> from its own buttons.
+/// The model of an options window: tabs of rows, a search query per tab, a working copy, and Apply, Ok and Cancel.
+/// It draws nothing. A view layer reads <see cref="TabLabels"/>, <see cref="VisibleRows"/> and the rest each frame
+/// and calls <see cref="Apply"/>, <see cref="Ok"/> and <see cref="Cancel"/> from its buttons.
 /// </summary>
 public sealed class OptionsWindow<T>
     where T : class
@@ -17,22 +14,17 @@ public sealed class OptionsWindow<T>
     private readonly List<IOptionsSection<T>> _sections = [];
     private readonly List<string> _queries = [];
     private readonly Dictionary<OptionRow<T>, RowContext<T>> _contexts = [];
-    private readonly List<UiView> _shown = [];
+    private readonly List<RowContext<T>> _visible = [];
+    private readonly List<string> _tabNames = [];
     private readonly List<string> _tabLabels = [];
     private T _baseline;
-    private bool _checked;
     private int _selected;
 
-    // One delegate for the search bar, so a control that memoizes on its callback sees the same one each frame.
-    private Action<string>? _setQuery;
-
-    /// <summary>A window over this store. Without controls it draws with <see cref="PlainOptionControls"/>.</summary>
-    public OptionsWindow(IOptionsStore<T> store, IOptionControls? controls = null, OptionsWindowSettings? settings = null)
+    /// <summary>A window over this store.</summary>
+    public OptionsWindow(IOptionsStore<T> store, OptionsWindowSettings? settings = null)
     {
         _store = store;
-        Controls = controls ?? new PlainOptionControls();
         _settings = settings ?? new OptionsWindowSettings();
-        Drawers = OptionRowDrawers<T>.WithBuiltIns();
         Options = store.Edit();
         _baseline = store.Copy(Options);
     }
@@ -49,11 +41,11 @@ public sealed class OptionsWindow<T>
     /// <summary>Raised when Ok or Cancel closes the window.</summary>
     public event Action? Closed;
 
-    /// <summary>How rows are drawn. Register a new row kind here, or with <see cref="Draw{TRow}"/>.</summary>
-    public OptionRowDrawers<T> Drawers { get; }
+    /// <summary>What the window is tuned with: the label lookup and the keys of its own texts.</summary>
+    public OptionsWindowSettings Settings => _settings;
 
-    /// <summary>The controls the window draws with.</summary>
-    public IOptionControls Controls { get; }
+    /// <summary>Counts the changes to tabs and sections, so a view layer can check again what it has to draw.</summary>
+    public int Revision { get; private set; }
 
     /// <summary>
     /// The working copy the rows edit. A host with views of its own edits it directly, then calls <see cref="Edited"/>,
@@ -77,11 +69,26 @@ public sealed class OptionsWindow<T>
         set => _selected = Math.Clamp(value, 0, Math.Max(0, _tabs.Count - 1));
     }
 
-    /// <summary>The names of the tabs, as given.</summary>
-    public IReadOnlyList<string> TabNames => _tabs.Select(tab => tab.Name).ToArray();
+    /// <summary>The names of the tabs, as given. The same list each call.</summary>
+    public IReadOnlyList<string> TabNames => _tabNames;
+
+    /// <summary>The names of the tabs through the label lookup. The same list each call, filled in again by it.</summary>
+    public IReadOnlyList<string> TabLabels()
+    {
+        _tabLabels.Clear();
+        foreach (var name in _tabNames)
+        {
+            _tabLabels.Add(_settings.Label(name));
+        }
+
+        return _tabLabels;
+    }
 
     /// <summary>The extra buttons of the open tab, for a host that draws its own.</summary>
     public IReadOnlyList<TabButton> Buttons => _tabs.Count == 0 ? [] : _tabs[_selected].Buttons;
+
+    /// <summary>Whether the open tab has a search bar.</summary>
+    public bool HasSearch => _tabs.Count > 0 && _tabs[_selected].Search;
 
     /// <summary>The search text of the open tab.</summary>
     public string Query
@@ -110,21 +117,17 @@ public sealed class OptionsWindow<T>
         tab.Rows.AddRange(rows);
         tab.Buttons.AddRange(buttons ?? []);
         tab.Search = search ?? tab.Search;
-        _checked = false;
+        Revision++;
         return this;
     }
 
-    /// <summary>Adds a tab that is a view of the host's own, which can read and edit <see cref="Options"/>.</summary>
-    public OptionsWindow<T> Tab(
-        string name,
-        Func<UiView> customView,
-        IEnumerable<TabButton>? buttons = null,
-        bool search = false)
+    /// <summary>Adds a tab with no rows, for a view layer to put its own content in.</summary>
+    public OptionsWindow<T> Tab(string name, bool search = false, IEnumerable<TabButton>? buttons = null)
     {
         var tab = TabNamed(name);
-        tab.Custom = customView;
         tab.Buttons.AddRange(buttons ?? []);
         tab.Search = search;
+        Revision++;
         return this;
     }
 
@@ -136,32 +139,6 @@ public sealed class OptionsWindow<T>
         section.ReadLive(Options);
         _baseline = _store.Copy(Options);
         return this;
-    }
-
-    /// <summary>Says how a row kind is drawn. It replaces the drawer a kind already has, built-in kinds too.</summary>
-    public OptionsWindow<T> Draw<TRow>(Func<TRow, RowContext<T>, UiView> draw)
-        where TRow : OptionRow<T>
-    {
-        Drawers.Draw(draw);
-        _checked = false;
-        return this;
-    }
-
-    /// <summary>Throws, naming the kind, if a row can't be drawn. It runs by itself on the first layout.</summary>
-    public void Validate()
-    {
-        foreach (var tab in _tabs)
-        {
-            foreach (var row in tab.Rows)
-            {
-                if (!Drawers.CanDraw(row.GetType()))
-                {
-                    throw OptionRowDrawers<T>.Missing(row.GetType());
-                }
-            }
-        }
-
-        _checked = true;
     }
 
     /// <summary>Opens the window again: a fresh working copy with the live values, the first tab, no searches.</summary>
@@ -232,14 +209,11 @@ public sealed class OptionsWindow<T>
     public void Cancel()
     {
         var stored = _store.Current;
-        foreach (var tab in _tabs)
+        foreach (var row in AllRows())
         {
-            foreach (var row in tab.Rows)
+            if (row is IPreviewingRow<T> previewing)
             {
-                if (row is IPreviewingRow<T> previewing)
-                {
-                    previewing.Show(stored);
-                }
+                previewing.Show(stored);
             }
         }
 
@@ -267,60 +241,38 @@ public sealed class OptionsWindow<T>
         }
     }
 
-    /// <summary>Tabs, search and rows, for a host with its own frame.</summary>
-    public UiView Content()
-    {
-        if (!_checked)
-        {
-            Validate();
-        }
+    /// <summary>The rows of every tab, in order. For a view layer to check that it can draw them all.</summary>
+    public IEnumerable<OptionRow<T>> AllRows() => _tabs.SelectMany(tab => tab.Rows);
 
+    /// <summary>
+    /// The rows of the open tab that match its search, each with its label, whether it is disabled and the working
+    /// copy as they are now. The same list each call, filled in again by it; so is each context.
+    /// </summary>
+    public IReadOnlyList<RowContext<T>> VisibleRows()
+    {
+        _visible.Clear();
         if (_tabs.Count == 0)
         {
-            return new VStack();
+            return _visible;
         }
 
-        _tabLabels.Clear();
-        foreach (var tab in _tabs)
+        var query = _queries[_selected];
+        foreach (var row in _tabs[_selected].Rows)
         {
-            _tabLabels.Add(_settings.Label(tab.Name));
+            var context = ContextOf(row);
+            context.Label = _settings.Label(row.LabelKey);
+            if (query.Length > 0 && !_settings.Matches(context.Label, query))
+            {
+                continue;
+            }
+
+            context.Options = Options;
+            context.Disabled = row.Disabled?.Invoke(Options) ?? false;
+            _visible.Add(context);
         }
 
-        return Controls.Tabs(_tabLabels, _selected, SelectTab, Page(_tabs[_selected]));
+        return _visible;
     }
-
-    /// <summary>Everything, frame and buttons included, through the controls. A confirmation is shown over it.</summary>
-    public UiView View()
-    {
-        var buttons = new List<FrameButton>();
-        foreach (var extra in Buttons)
-        {
-            buttons.Add(new FrameButton(extra.Id, _settings.Label(extra.LabelKey), extra.Click, extra.Enabled?.Invoke() ?? true));
-        }
-
-        buttons.Add(new FrameButton("Apply", _settings.Label(_settings.ApplyKey), Apply, CanApply));
-        buttons.Add(new FrameButton("Ok", _settings.Label(_settings.OkKey), Ok, true));
-        buttons.Add(new FrameButton("Cancel", _settings.Label(_settings.CancelKey), Cancel, true));
-        var frame = Controls.Frame(new FrameControl(Content(), buttons));
-        if (Confirm is not { } confirm)
-        {
-            return frame;
-        }
-
-        return new ZStack
-        {
-            frame,
-            Controls.Confirm(new ConfirmControl(
-                _settings.Label(confirm.MessageKey),
-                (int)Math.Ceiling(confirm.SecondsLeft),
-                _settings.Label(_settings.KeepKey),
-                _settings.Label(_settings.RevertKey),
-                confirm.Keep,
-                confirm.Revert)),
-        };
-    }
-
-    private void SelectTab(int index) => SelectedTab = index;
 
     private void Close()
     {
@@ -351,43 +303,6 @@ public sealed class OptionsWindow<T>
             });
     }
 
-    private UiView Page(WindowTab tab)
-    {
-        if (tab.Custom is { } custom)
-        {
-            return custom();
-        }
-
-        _shown.Clear();
-        var query = _queries[_selected];
-        foreach (var row in tab.Rows)
-        {
-            var context = ContextOf(row);
-            context.Label = _settings.Label(row.LabelKey);
-            if (query.Length > 0 && !_settings.Matches(context.Label, query))
-            {
-                continue;
-            }
-
-            context.Options = Options;
-            context.Disabled = row.Disabled?.Invoke(Options) ?? false;
-            _shown.Add(Drawers.Build(row, context));
-        }
-
-        var list = Controls.List(_shown.ToArray());
-        if (!tab.Search)
-        {
-            return list;
-        }
-
-        var search = Controls.Search(query, _settings.Label(_settings.SearchKey), _setQuery ??= text => _queries[_selected] = text);
-        return new VStack(HorizontalAlignment.Leading, 8f)
-        {
-            search,
-            list.Frame(maxHeight: UiExtensions.Infinity),
-        };
-    }
-
     private RowContext<T> ContextOf(OptionRow<T> row)
     {
         if (_contexts.TryGetValue(row, out var context))
@@ -395,7 +310,7 @@ public sealed class OptionsWindow<T>
             return context;
         }
 
-        context = new RowContext<T>(Controls, () => RowChanged(row), () => ResetRow(row));
+        context = new RowContext<T>(row, () => RowChanged(row), () => ResetRow(row));
         _contexts[row] = context;
         return context;
     }
@@ -428,6 +343,7 @@ public sealed class OptionsWindow<T>
         {
             tab = new WindowTab(name) { Search = _settings.Search };
             _tabs.Add(tab);
+            _tabNames.Add(name);
             _queries.Add("");
         }
 
@@ -441,8 +357,6 @@ public sealed class OptionsWindow<T>
         public List<OptionRow<T>> Rows { get; } = [];
 
         public List<TabButton> Buttons { get; } = [];
-
-        public Func<UiView>? Custom { get; set; }
 
         public bool Search { get; set; }
     }

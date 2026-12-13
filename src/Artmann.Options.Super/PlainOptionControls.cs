@@ -1,6 +1,6 @@
 using Super.Ui;
 
-namespace Artmann.Options;
+namespace Artmann.Options.Super;
 
 /// <summary>The default controls, on Super's own toggle, slider, picker, text field, tab view and button.</summary>
 public sealed class PlainOptionControls : IOptionControls
@@ -85,6 +85,27 @@ public sealed class PlainOptionControls : IOptionControls
         return new ScrollView { list.Padding(0f, 12f, 0f, 0f) }
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity);
     }
+
+    /// <inheritdoc />
+    public UiView Page(UiView? search, UiView list)
+    {
+        if (search is null)
+        {
+            return list;
+        }
+
+        return new VStack(HorizontalAlignment.Leading, 8f)
+        {
+            search,
+            list.Frame(maxHeight: UiExtensions.Infinity),
+        };
+    }
+
+    /// <inheritdoc />
+    public UiView Empty() => new VStack();
+
+    /// <inheritdoc />
+    public UiView Overlay(UiView frame, UiView prompt) => new ZStack { frame, prompt };
 
     /// <inheritdoc />
     public UiView Frame(FrameControl control)

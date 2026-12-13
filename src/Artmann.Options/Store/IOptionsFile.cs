@@ -1,7 +1,7 @@
 namespace Artmann.Options;
 
 /// <summary>
-/// Where a game's options are kept. The default is <see cref="UserDataOptionsFile{T}"/>; a test keeps them in
+/// Where a game's options are kept. <see cref="JsonOptionsFile{T}"/> keeps them in a JSON file; a test keeps them in
 /// memory with <see cref="MemoryOptionsFile{T}"/>.
 /// </summary>
 public interface IOptionsFile<T>

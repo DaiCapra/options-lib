@@ -1,8 +1,9 @@
 using System.Numerics;
+using Artmann.Options.Tests.Support;
 using Super;
 using Super.Ui;
 
-namespace Artmann.Options.Tests.Window;
+namespace Artmann.Options.Super.Tests.Window;
 
 /// <summary>The plain dropdown, text and slider rows, driven through the real input.</summary>
 public sealed class PlainControlsTests
@@ -10,7 +11,7 @@ public sealed class PlainControlsTests
     private static readonly Choice<string>[] Qualities = [new("low", "Low"), new("high", "High")];
 
     private static OptionsWindow<TestOptions> Window(FakeStore store) =>
-        new OptionsWindow<TestOptions>(store, settings: new OptionsWindowSettings { Search = false })
+        new OptionsWindow<TestOptions>(store, new OptionsWindowSettings { Search = false })
             .Tab("main",
                 Row.Dropdown<TestOptions, string>("Quality", "Quality", o => o.Quality, (o, v) => o.Quality = v, Qualities, "low"),
                 Row.Text<TestOptions>("Name", "Name", o => o.Name, (o, v) => o.Name = v, "your name", "nobody"),
@@ -22,7 +23,7 @@ public sealed class PlainControlsTests
     public void Picking_Another_Choice_In_A_Dropdown_Changes_The_Working_Copy()
     {
         var window = Window(new FakeStore());
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
         Assert.Equal("High", run.Element("Quality").Value);
 
         ViewGame.Click(run, "Quality");
@@ -39,7 +40,7 @@ public sealed class PlainControlsTests
     {
         var window = Window(new FakeStore());
         window.Options.Quality = "high";
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         run.Input.Click(MouseButton.Right, ViewGame.Middle(run.Element("Quality").Frame));
         run.Ticks(3);
@@ -52,7 +53,7 @@ public sealed class PlainControlsTests
     public void Typing_In_A_Text_Row_Changes_The_Working_Copy()
     {
         var window = Window(new FakeStore());
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         ViewGame.Click(run, "Name");
         run.Input.Type("Ada");
@@ -67,7 +68,7 @@ public sealed class PlainControlsTests
     {
         var window = Window(new FakeStore());
         window.Options.Name = "Ada";
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         run.Input.Click(MouseButton.Right, ViewGame.Middle(run.Element("Name").Frame));
         run.Ticks(3);
@@ -80,7 +81,7 @@ public sealed class PlainControlsTests
     public void Pressing_The_Slider_Track_Sets_The_Value_And_Its_Text()
     {
         var window = Window(new FakeStore());
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         ViewGame.Click(run, Along(run.Element("Volume").Frame, 0.8f));
 
@@ -94,7 +95,7 @@ public sealed class PlainControlsTests
     public void Dragging_The_Slider_Follows_The_Mouse()
     {
         var window = Window(new FakeStore());
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
         var frame = run.Element("Volume").Frame;
 
         run.Input.MoveMouse(Along(frame, 0.5f));
@@ -114,7 +115,7 @@ public sealed class PlainControlsTests
     {
         var window = Window(new FakeStore());
         window.Options.Volume = 0.9f;
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         run.Input.Click(MouseButton.Right, ViewGame.Middle(run.Element("Volume").Frame));
         run.Ticks(3);

@@ -8,14 +8,33 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  # The core has no engine: no Super checkout and no shader compiler here.
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-core-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-core-
+
+      - run: dotnet test tests/Artmann.Options.Tests/Artmann.Options.Tests.csproj --configuration Release --logger "console;verbosity=normal"
+
+  super:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           path: options-lib
 
-      # The library builds against the Super engine, checked out beside it.
+      # The Super adapter builds against the Super engine, checked out beside it.
       - uses: actions/checkout@v4
         with:
           repository: Artmann/super
@@ -35,4 +54,4 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
 
-      - run: dotnet test options-lib/tests/Artmann.Options.Tests/Artmann.Options.Tests.csproj --configuration Release --logger "console;verbosity=normal"
+      - run: dotnet test options-lib/tests/Artmann.Options.Super.Tests/Artmann.Options.Super.Tests.csproj --configuration Release --logger "console;verbosity=normal"

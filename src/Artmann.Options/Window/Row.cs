@@ -23,16 +23,20 @@ public static class Row
         where T : class =>
         new(id, labelKey, get, set, min, max, @default ?? min) { Step = step, Format = format, Preview = preview };
 
-    /// <summary>One choice from a list that can depend on the other options.</summary>
+    /// <summary>
+    /// One choice from a list that can depend on the other options. A <paramref name="defaultOf"/> gives a default that
+    /// depends on them too, and wins over <paramref name="default"/>.
+    /// </summary>
     public static DropdownRow<T, TValue> Dropdown<T, TValue>(
         string id,
         string labelKey,
         Func<T, TValue> get,
         Action<T, TValue> set,
         Func<T, IReadOnlyList<Choice<TValue>>> choices,
-        TValue @default)
+        TValue @default,
+        Func<T, TValue>? defaultOf = null)
         where T : class =>
-        new(id, labelKey, get, set, choices, @default);
+        new(id, labelKey, get, set, choices, @default) { DefaultOf = defaultOf };
 
     /// <summary>One choice from a fixed list.</summary>
     public static DropdownRow<T, TValue> Dropdown<T, TValue>(
@@ -41,9 +45,10 @@ public static class Row
         Func<T, TValue> get,
         Action<T, TValue> set,
         IReadOnlyList<Choice<TValue>> choices,
-        TValue @default)
+        TValue @default,
+        Func<T, TValue>? defaultOf = null)
         where T : class =>
-        new(id, labelKey, get, set, _ => choices, @default);
+        new(id, labelKey, get, set, _ => choices, @default) { DefaultOf = defaultOf };
 
     /// <summary>A line of text.</summary>
     public static TextRow<T> Text<T>(
@@ -55,9 +60,4 @@ public static class Row
         string @default = "")
         where T : class =>
         new(id, labelKey, get, set, @default) { Placeholder = placeholder };
-
-    /// <summary>A row the game draws itself.</summary>
-    public static CustomRow<T> Custom<T>(string id, string labelKey, Func<RowContext<T>, Super.Ui.UiView> build)
-        where T : class =>
-        new(id, labelKey, build);
 }

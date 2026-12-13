@@ -1,10 +1,8 @@
-using Super.Ui;
-
 namespace Artmann.Options;
 
 /// <summary>
 /// A setting described as data, not drawn. A game or another library adds a new kind by deriving a sealed record
-/// from this and registering how to draw it with <c>OptionsWindow.Draw</c>.
+/// from this. A view layer says how to draw it.
 /// </summary>
 /// <typeparam name="T">The game's options class.</typeparam>
 /// <param name="Id">Becomes the id of the drawn control, so tests and the game find it by it.</param>
@@ -84,28 +82,31 @@ public sealed record DropdownRow<T, TValue>(
     : OptionRow<T>(Id, LabelKey), IResettableRow<T>, IDropdownRow<T>
     where T : class
 {
-    /// <inheritdoc />
-    public void Reset(T options) => Set(options, Default);
+    /// <summary>The default for these options, when it depends on them. Null uses <see cref="Default"/>.</summary>
+    public Func<T, TValue>? DefaultOf { get; init; }
 
-    UiView IDropdownRow<T>.Draw(RowContext<T> c) => c.Controls.Dropdown(new DropdownControl<TValue>(
-        Id,
-        c.Label,
-        c.Disabled,
-        Get(c.Options),
-        Choices(c.Options),
-        value =>
-        {
-            Set(c.Options, value);
-            c.Changed();
-        },
-        c.Reset));
+    /// <inheritdoc />
+    public void Reset(T options) => Set(options, DefaultOf is null ? Default : DefaultOf(options));
+
+    /// <inheritdoc />
+    public TResult Accept<TResult>(IDropdownRowVisitor<T, TResult> visitor, RowContext<T> context) =>
+        visitor.Visit(this, context);
 }
 
-/// <summary>Lets the window draw a dropdown without knowing its value type.</summary>
-internal interface IDropdownRow<T>
+/// <summary>Lets a view layer draw a dropdown without knowing its value type.</summary>
+public interface IDropdownRow<T>
     where T : class
 {
-    UiView Draw(RowContext<T> context);
+    /// <summary>Hands the row, with its real value type, to the visitor.</summary>
+    TResult Accept<TResult>(IDropdownRowVisitor<T, TResult> visitor, RowContext<T> context);
+}
+
+/// <summary>Receives a dropdown row with its value type, from <see cref="IDropdownRow{T}.Accept{TResult}"/>.</summary>
+public interface IDropdownRowVisitor<T, out TResult>
+    where T : class
+{
+    /// <summary>Called with the row and its context.</summary>
+    TResult Visit<TValue>(DropdownRow<T, TValue> row, RowContext<T> context);
 }
 
 /// <summary>A line of text.</summary>
@@ -119,7 +120,3 @@ public sealed record TextRow<T>(string Id, string LabelKey, Func<T, string> Get,
     /// <inheritdoc />
     public void Reset(T options) => Set(options, Default);
 }
-
-/// <summary>A row the game draws itself. It can edit the options through its context.</summary>
-public sealed record CustomRow<T>(string Id, string LabelKey, Func<RowContext<T>, UiView> Build) : OptionRow<T>(Id, LabelKey)
-    where T : class;

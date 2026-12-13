@@ -1,5 +1,3 @@
-using Super;
-
 namespace Artmann.Options;
 
 /// <summary>Which screen rows a <see cref="ScreenSection{T}"/> shows.</summary>
@@ -105,25 +103,25 @@ public sealed class ScreenSection<T> : IOptionsSection<T>
 {
     private readonly Func<T, ScreenOptions> _get;
     private readonly Action<T, ScreenOptions> _set;
-    private readonly Func<GameDisplay?> _display;
+    private readonly Func<IScreen?> _screen;
     private readonly IOptionsStore<T>? _store;
     private readonly ScreenSectionSettings _settings;
 
     /// <summary>
-    /// A section over the screen options inside the game's options. <paramref name="display"/> gives the live window,
+    /// A section over the screen options inside the game's options. <paramref name="screen"/> gives the live window,
     /// or null for none: then values are kept but not applied. With a <paramref name="store"/>, a revert starts from
     /// the options stored by then, so changes made since stay.
     /// </summary>
     public ScreenSection(
         Func<T, ScreenOptions> get,
         Action<T, ScreenOptions> set,
-        Func<GameDisplay?> display,
+        Func<IScreen?> screen,
         ScreenSectionSettings? settings = null,
         IOptionsStore<T>? store = null)
     {
         _get = get;
         _set = set;
-        _display = display;
+        _screen = screen;
         _store = store;
         _settings = settings ?? new ScreenSectionSettings();
         Rows = BuildRows();
@@ -138,15 +136,15 @@ public sealed class ScreenSection<T> : IOptionsSection<T>
     /// <inheritdoc />
     public void ReadLive(T options)
     {
-        _set(options, ScreenApplier.ReadLive(_get(options), _display()));
+        _set(options, ScreenApplier.ReadLive(_get(options), _screen()));
     }
 
     /// <inheritdoc />
     public PendingConfirm<T>? Applied(T previous, T applied)
     {
-        if (_display() is { } display)
+        if (_screen() is { } screen)
         {
-            ScreenChoices.Apply(_get(applied), display);
+            ScreenChoices.Apply(_get(applied), screen);
         }
 
         if (!ScreenApplier.WindowChanged(_get(previous), _get(applied)))
@@ -163,16 +161,16 @@ public sealed class ScreenSection<T> : IOptionsSection<T>
     {
         var back = _store?.Edit() ?? applied;
         _set(back, ScreenApplier.WithWindowOf(_get(back), before));
-        if (_display() is { } display)
+        if (_screen() is { } screen)
         {
-            ScreenChoices.Apply(_get(back), display);
+            ScreenChoices.Apply(_get(back), screen);
         }
 
         return back;
     }
 
-    private DisplayMonitor? MonitorOf(T options) =>
-        ScreenChoices.Chosen(_display()?.Monitors ?? [], _get(options).displayIndex);
+    private ScreenMonitor? MonitorOf(T options) =>
+        ScreenChoices.Chosen(_screen()?.Monitors ?? [], _get(options).displayIndex);
 
     private List<OptionRow<T>> BuildRows()
     {
@@ -196,9 +194,18 @@ public sealed class ScreenSection<T> : IOptionsSection<T>
 
         if (s.Rows.HasFlag(ScreenRows.Resolution))
         {
-            // A custom row, as its right click default is whatever size is shown, which changes nothing.
-            rows.Add(new CustomRow<T>("Resolution", s.ResolutionKey, ResolutionRow)
+            rows.Add(new DropdownRow<T, ScreenSize>("Resolution", s.ResolutionKey,
+                o => ScreenChoices.Shown(_get(o), MonitorOf(o)) ?? default,
+                (o, v) =>
+                {
+                    _get(o).resolutionWidth = v.Width;
+                    _get(o).resolutionHeight = v.Height;
+                },
+                o => ScreenChoices.Resolutions(MonitorOf(o), ScreenChoices.Shown(_get(o), MonitorOf(o))),
+                default)
             {
+                // What is shown may be the monitor's size, which isn't stored: a reset keeps what is stored.
+                DefaultOf = o => new ScreenSize(_get(o).resolutionWidth, _get(o).resolutionHeight),
                 Disabled = o => MonitorOf(o) is null || _get(o).windowMode == WindowMode.BorderlessFullscreen,
             });
         }
@@ -208,10 +215,10 @@ public sealed class ScreenSection<T> : IOptionsSection<T>
             rows.Add(new DropdownRow<T, int>("Display", s.DisplayKey,
                 o => _get(o).displayIndex,
                 (o, v) => _get(o).displayIndex = v,
-                _ => ScreenChoices.Displays(_display()?.Monitors ?? []),
+                _ => ScreenChoices.Displays(_screen()?.Monitors ?? []),
                 defaults.displayIndex)
             {
-                Disabled = _ => (_display()?.Monitors.Count ?? 0) == 0,
+                Disabled = _ => (_screen()?.Monitors.Count ?? 0) == 0,
             });
         }
 
@@ -245,24 +252,5 @@ public sealed class ScreenSection<T> : IOptionsSection<T>
         }
 
         return rows;
-    }
-
-    private Super.Ui.UiView ResolutionRow(RowContext<T> c)
-    {
-        var screen = _get(c.Options);
-        var shown = ScreenChoices.Shown(screen, MonitorOf(c.Options));
-        return c.Controls.Dropdown(new DropdownControl<WindowSize>(
-            "Resolution",
-            c.Label,
-            c.Disabled,
-            shown ?? default,
-            ScreenChoices.Resolutions(MonitorOf(c.Options), shown),
-            size =>
-            {
-                screen.resolutionWidth = size.Width;
-                screen.resolutionHeight = size.Height;
-                c.Changed();
-            },
-            () => { }));
     }
 }

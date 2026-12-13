@@ -1,8 +1,8 @@
-using Artmann.Options;
+using Artmann.Options.Tests.Support;
 using Super;
 using Super.Ui;
 
-namespace Artmann.Options.Tests.Window;
+namespace Artmann.Options.Super.Tests.Window;
 
 /// <summary>The small game: no interface implemented, the plain controls, driven through the real input.</summary>
 public sealed class SmallGameTests
@@ -18,7 +18,7 @@ public sealed class SmallGameTests
     {
         var store = new FakeStore();
         var window = Window(store);
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         ViewGame.Click(run, "VSync");
         Assert.Equal(true, run.Element("VSync").Checked);
@@ -32,7 +32,7 @@ public sealed class SmallGameTests
     public void Apply_Button_Is_Disabled_Until_Something_Changes()
     {
         var window = Window(new FakeStore());
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         Assert.True(run.Element("Apply").Disabled);
         ViewGame.Click(run, "VSync");
@@ -45,7 +45,7 @@ public sealed class SmallGameTests
     {
         var store = new FakeStore();
         var window = Window(store);
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         ViewGame.Click(run, "VSync");
         ViewGame.Click(run, "Ok");
@@ -58,7 +58,7 @@ public sealed class SmallGameTests
     public void Another_Tab_Shows_Its_Slider_With_The_Formatted_Value()
     {
         var window = Window(new FakeStore());
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         var audio = run.Elements.First(e => e.Role == UiRole.Tab && e.Label == "audio");
         ViewGame.Click(run, ViewGame.Middle(audio.Frame));
@@ -74,7 +74,7 @@ public sealed class SmallGameTests
     {
         var window = Window(new FakeStore());
         window.Options.VSync = true;
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         run.Input.Click(MouseButton.Right, ViewGame.Middle(run.Element("VSync").Frame));
         run.Ticks(3);
@@ -93,7 +93,7 @@ public sealed class SmallGameTests
             OnApplied = (previous, _) => new PendingConfirm<TestOptions>("keep it?", 15f, () => previous),
         };
         var window = new OptionsWindow<TestOptions>(store).Section(section);
-        using var run = ViewGame.Show(window.View);
+        using var run = ViewGame.Show(new OptionsView<TestOptions>(window).View);
 
         ViewGame.Click(run, "VSync");
         ViewGame.Click(run, "Apply");

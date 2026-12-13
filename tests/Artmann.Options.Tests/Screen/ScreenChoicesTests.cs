@@ -1,18 +1,15 @@
-using Super;
+using Artmann.Options.Tests.Support;
 
 namespace Artmann.Options.Tests.Screen;
 
 public class ScreenChoicesTests
 {
-    private static readonly DisplayMonitor Monitor = new(
-        "Panel",
-        new WindowMonitor(0, 0, new WindowSize(1920, 1080)),
-        [new WindowSize(1280, 720), new WindowSize(1600, 900), new WindowSize(1920, 1080)]);
+    private static readonly ScreenMonitor Monitor = FakeScreen.Panel;
 
     [Fact]
     public void Resolutions_Are_Listed_Largest_First_With_The_Size_In_Use()
     {
-        var choices = ScreenChoices.Resolutions(Monitor, new WindowSize(1500, 800));
+        var choices = ScreenChoices.Resolutions(Monitor, new ScreenSize(1500, 800));
 
         Assert.Equal(["1920x1080", "1600x900", "1500x800", "1280x720"], choices.Select(c => c.Label));
     }
@@ -39,7 +36,7 @@ public class ScreenChoicesTests
     {
         var options = new ScreenOptions { windowMode = WindowMode.BorderlessFullscreen, resolutionWidth = 1280, resolutionHeight = 720 };
 
-        Assert.Equal(new WindowSize(1920, 1080), ScreenChoices.Shown(options, Monitor));
+        Assert.Equal(new ScreenSize(1920, 1080), ScreenChoices.Shown(options, Monitor));
         Assert.Equal((WindowMode.BorderlessFullscreen, null, 0), ScreenChoices.Request(options, 1));
     }
 
@@ -48,9 +45,9 @@ public class ScreenChoicesTests
     {
         var options = new ScreenOptions { windowMode = WindowMode.Fullscreen, resolutionWidth = 1280, resolutionHeight = 720 };
 
-        Assert.Equal(new WindowSize(1280, 720), ScreenChoices.Shown(options, Monitor));
-        Assert.Equal((WindowMode.Fullscreen, new WindowSize(1280, 720), 0), ScreenChoices.Request(options, 1));
-        Assert.Null(ScreenChoices.Change(options, WindowMode.Fullscreen, new WindowSize(1280, 720), 0, 1, liveFramed: false));
+        Assert.Equal(new ScreenSize(1280, 720), ScreenChoices.Shown(options, Monitor));
+        Assert.Equal((WindowMode.Fullscreen, new ScreenSize(1280, 720), 0), ScreenChoices.Request(options, 1));
+        Assert.Null(ScreenChoices.Change(options, WindowMode.Fullscreen, new ScreenSize(1280, 720), 0, 1, liveFramed: false));
     }
 
     [Fact]
@@ -58,7 +55,7 @@ public class ScreenChoicesTests
     {
         var options = new ScreenOptions { windowMode = WindowMode.Windowed, resolutionWidth = 1600, resolutionHeight = 900, displayIndex = 1 };
 
-        Assert.Equal((WindowMode.Windowed, new WindowSize(1600, 900), 1), ScreenChoices.Request(options, 2));
+        Assert.Equal((WindowMode.Windowed, new ScreenSize(1600, 900), 1), ScreenChoices.Request(options, 2));
     }
 
     [Fact]
@@ -77,7 +74,7 @@ public class ScreenChoicesTests
     {
         var options = new ScreenOptions { windowMode = WindowMode.Windowed, resolutionWidth = 1920, resolutionHeight = 1040 };
 
-        Assert.Null(ScreenChoices.Change(options, WindowMode.Windowed, new WindowSize(1920, 1040), 0, 1, liveFramed: true));
+        Assert.Null(ScreenChoices.Change(options, WindowMode.Windowed, new ScreenSize(1920, 1040), 0, 1, liveFramed: true));
         Assert.Null(ScreenChoices.Change(options, WindowMode.Windowed, null, null, 0, liveFramed: true));
     }
 
@@ -86,10 +83,10 @@ public class ScreenChoicesTests
     {
         var options = new ScreenOptions { windowMode = WindowMode.Windowed, resolutionWidth = 1600, resolutionHeight = 900, displayIndex = 1 };
 
-        Assert.Equal((WindowMode.Windowed, new WindowSize(1600, 900), null),
-            ScreenChoices.Change(options, WindowMode.Windowed, new WindowSize(1920, 1040), 1, 2, liveFramed: true));
+        Assert.Equal((WindowMode.Windowed, new ScreenSize(1600, 900), null),
+            ScreenChoices.Change(options, WindowMode.Windowed, new ScreenSize(1920, 1040), 1, 2, liveFramed: true));
         Assert.Equal((WindowMode.Windowed, null, 1),
-            ScreenChoices.Change(options, WindowMode.Windowed, new WindowSize(1600, 900), 0, 2, liveFramed: true));
+            ScreenChoices.Change(options, WindowMode.Windowed, new ScreenSize(1600, 900), 0, 2, liveFramed: true));
     }
 
     [Fact]
@@ -98,16 +95,118 @@ public class ScreenChoicesTests
         var options = new ScreenOptions { windowMode = WindowMode.Windowed, resolutionWidth = 1920, resolutionHeight = 1040 };
 
         Assert.Equal((WindowMode.Windowed, null, null),
-            ScreenChoices.Change(options, WindowMode.Windowed, new WindowSize(1920, 1040), 0, 1, liveFramed: false));
+            ScreenChoices.Change(options, WindowMode.Windowed, new ScreenSize(1920, 1040), 0, 1, liveFramed: false));
     }
 
     [Fact]
-    public void Apply_Leaves_A_Display_Without_A_Live_Window_Alone()
+    public void Apply_Leaves_A_Screen_Without_A_Live_Window_Alone()
     {
-        var display = new GameDisplay();
+        var screen = new FakeScreen();
 
-        ScreenChoices.Apply(new ScreenOptions { windowMode = WindowMode.Windowed }, display);
+        ScreenChoices.Apply(new ScreenOptions { windowMode = WindowMode.Windowed }, screen);
 
-        Assert.Null(display.Size);
+        Assert.Null(screen.Size);
+        Assert.Empty(screen.Requests);
+    }
+
+    [Fact]
+    public void Apply_Takes_The_Live_Window_To_The_Mode_Size_And_Monitor()
+    {
+        var screen = FakeScreen.Live();
+        var options = new ScreenOptions { windowMode = WindowMode.Fullscreen, resolutionWidth = 1280, resolutionHeight = 720, displayIndex = 1 };
+
+        ScreenChoices.Apply(options, screen);
+
+        Assert.Equal((WindowMode.Fullscreen, new ScreenSize(1280, 720), 1), Assert.Single(screen.Requests));
+        Assert.Equal(WindowMode.Fullscreen, screen.Mode);
+        Assert.Equal(new ScreenSize(1280, 720), screen.Size);
+        Assert.Equal(1, screen.MonitorIndex);
+    }
+
+    [Fact]
+    public void Apply_Asks_Borderless_Fullscreen_For_No_Size()
+    {
+        var screen = FakeScreen.Live();
+        var options = new ScreenOptions { windowMode = WindowMode.BorderlessFullscreen, resolutionWidth = 1280, resolutionHeight = 720 };
+
+        ScreenChoices.Apply(options, screen);
+
+        Assert.Equal((WindowMode.BorderlessFullscreen, null, null), Assert.Single(screen.Requests));
+        Assert.Equal(FakeScreen.Panel.Size, screen.Size);
+    }
+
+    [Fact]
+    public void Apply_Twice_Asks_Once()
+    {
+        var screen = FakeScreen.Live();
+        var options = new ScreenOptions { windowMode = WindowMode.Windowed, resolutionWidth = 1280, resolutionHeight = 720 };
+
+        ScreenChoices.Apply(options, screen);
+        ScreenChoices.Apply(options, screen);
+
+        Assert.Single(screen.Requests);
+    }
+
+    [Fact]
+    public void Apply_Gives_A_Borderless_Window_Its_Title_Bar()
+    {
+        var screen = FakeScreen.Live();
+        screen.Framed = false;
+        var options = new ScreenOptions { windowMode = WindowMode.Windowed, resolutionWidth = 1600, resolutionHeight = 900 };
+
+        ScreenChoices.Apply(options, screen);
+
+        Assert.Equal((WindowMode.Windowed, null, null), Assert.Single(screen.Requests));
+        Assert.True(screen.Framed);
+    }
+
+    [Fact]
+    public void Apply_Names_No_Monitor_When_There_Are_None()
+    {
+        var screen = new FakeScreen { Size = new ScreenSize(800, 600), Mode = WindowMode.Fullscreen };
+
+        ScreenChoices.Apply(new ScreenOptions { windowMode = WindowMode.Windowed, displayIndex = 2 }, screen);
+
+        Assert.Equal((WindowMode.Windowed, null, null), Assert.Single(screen.Requests));
+    }
+
+    [Fact]
+    public void The_Resolutions_Are_Those_Of_The_Chosen_Monitor_With_The_Size_In_Use()
+    {
+        var screen = FakeScreen.Live();
+        var monitor = ScreenChoices.Chosen(screen.Monitors, 1);
+
+        var choices = ScreenChoices.Resolutions(monitor, new ScreenSize(1500, 800));
+
+        Assert.Equal(["2560x1440", "1920x1080", "1500x800"], choices.Select(c => c.Label));
+    }
+
+    [Fact]
+    public void The_Display_Choices_Cover_Every_Monitor_Of_The_Screen()
+    {
+        var choices = ScreenChoices.Displays(FakeScreen.Live().Monitors);
+
+        Assert.Equal(["Display 1: Panel", "Display 2: Second"], choices.Select(c => c.Label));
+    }
+
+    [Fact]
+    public void The_Size_In_Use_Is_Listed_Without_A_Monitor()
+    {
+        Assert.Equal(["800x600"], ScreenChoices.Resolutions(null, new ScreenSize(800, 600)).Select(c => c.Label));
+        Assert.Empty(ScreenChoices.Resolutions(null, null));
+    }
+
+    [Fact]
+    public void Shown_Is_Null_When_Neither_A_Pick_Nor_A_Monitor_Is_Known()
+    {
+        Assert.Null(ScreenChoices.Shown(new ScreenOptions { windowMode = WindowMode.Windowed }, null));
+        Assert.Null(ScreenChoices.Shown(new ScreenOptions { windowMode = WindowMode.Fullscreen }, null));
+        Assert.Equal(new ScreenSize(1920, 1080), ScreenChoices.Shown(new ScreenOptions { windowMode = WindowMode.Fullscreen }, Monitor));
+    }
+
+    [Fact]
+    public void The_Window_Modes_Keep_The_Numbers_Stored_In_Files()
+    {
+        Assert.Equal([0, 1, 2], new[] { WindowMode.Windowed, WindowMode.BorderlessFullscreen, WindowMode.Fullscreen }.Select(m => (int)m));
     }
 }

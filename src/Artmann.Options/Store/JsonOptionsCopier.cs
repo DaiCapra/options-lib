@@ -6,7 +6,7 @@ namespace Artmann.Options;
 public sealed class JsonOptionsCopier<T> : IOptionsCopier<T>
     where T : class
 {
-    // The same shape Super's UserData writes: public fields count.
+    // The same shape as JsonOptionsFile: public fields count.
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false, IncludeFields = true };
 
     /// <inheritdoc />

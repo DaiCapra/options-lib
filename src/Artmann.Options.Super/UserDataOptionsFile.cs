@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Text.Json.Nodes;
 using Super;
 
-namespace Artmann.Options;
+namespace Artmann.Options.Super;
 
 /// <summary>Keeps options in Super's <see cref="UserData"/>, one JSON file named after the class.</summary>
 public sealed class UserDataOptionsFile<T> : IOptionsFile<T>
@@ -15,7 +15,7 @@ public sealed class UserDataOptionsFile<T> : IOptionsFile<T>
 
     /// <summary>
     /// Uses <paramref name="userData"/>. <paramref name="migrate"/>, when given, runs once on the stored JSON before
-    /// the first load; see <see cref="OptionsMigration.Run"/>.
+    /// the first load; see <see cref="UserDataMigration.Run"/>.
     /// </summary>
     public UserDataOptionsFile(UserData userData, Func<JsonObject, bool>? migrate = null)
     {
@@ -69,6 +69,6 @@ public sealed class UserDataOptionsFile<T> : IOptionsFile<T>
         }
 
         _migrated = true;
-        OptionsMigration.Run(_userData, typeof(T), _migrate);
+        UserDataMigration.Run(_userData, typeof(T), _migrate);
     }
 }

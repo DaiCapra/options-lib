@@ -1,28 +1,20 @@
-using Artmann.Options.Tests.Window;
-using Super;
+using Artmann.Options.Tests.Support;
 
 namespace Artmann.Options.Tests.Screen;
-
-public sealed class GameOptions
-{
-    public ScreenOptions screen { get; set; } = new();
-
-    public bool other { get; set; }
-}
 
 public sealed class ScreenSectionTests
 {
     private static OptionsStore<GameOptions> Store() => new(new MemoryOptionsFile<GameOptions>());
 
-    // Stored options that match a fresh display, so opening the window reads nothing different from them.
-    private static OptionsStore<GameOptions> StoreFor(GameDisplay display) => new(new MemoryOptionsFile<GameOptions>(
-        new GameOptions { screen = new ScreenOptions { windowMode = display.Mode } }));
+    // Stored options that match a fresh screen, so opening the window reads nothing different from them.
+    private static OptionsStore<GameOptions> StoreFor(FakeScreen screen) => new(new MemoryOptionsFile<GameOptions>(
+        new GameOptions { screen = new ScreenOptions { windowMode = screen.Mode } }));
 
     private static ScreenSection<GameOptions> Section(
-        GameDisplay? display = null,
+        IScreen? screen = null,
         ScreenSectionSettings? settings = null,
         IOptionsStore<GameOptions>? store = null) =>
-        new(o => o.screen, (o, s) => o.screen = s, () => display, settings, store);
+        new(o => o.screen, (o, s) => o.screen = s, () => screen, settings, store);
 
     private static string[] Ids(ScreenSection<GameOptions> section) => section.Rows.Select(r => r.Id).ToArray();
 
@@ -49,7 +41,7 @@ public sealed class ScreenSectionTests
     [Fact]
     public void Resolution_Is_Disabled_In_Borderless()
     {
-        var section = Section(new GameDisplay());
+        var section = Section(new FakeScreen());
         var options = new GameOptions();
 
         options.screen.windowMode = WindowMode.BorderlessFullscreen;
@@ -61,7 +53,7 @@ public sealed class ScreenSectionTests
     {
         var options = new GameOptions { screen = new ScreenOptions { windowMode = WindowMode.Windowed } };
 
-        foreach (var section in new[] { Section(), Section(new GameDisplay()) })
+        foreach (var section in new[] { Section(), Section(new FakeScreen()) })
         {
             Assert.True(Disabled(section, "Resolution", options));
             Assert.True(Disabled(section, "Display", options));
@@ -113,15 +105,15 @@ public sealed class ScreenSectionTests
     public void ReadLive_Takes_The_Window_Mode_Of_The_Live_Window()
     {
         var options = new GameOptions { screen = new ScreenOptions { windowMode = WindowMode.Fullscreen } };
-        var display = new GameDisplay();
+        var screen = new FakeScreen();
 
-        Section(display).ReadLive(options);
+        Section(screen).ReadLive(options);
 
-        Assert.Equal(display.Mode, options.screen.windowMode);
+        Assert.Equal(screen.Mode, options.screen.windowMode);
     }
 
-    private static OptionsWindow<GameOptions> Window(OptionsStore<GameOptions> store, GameDisplay? display = null) =>
-        new OptionsWindow<GameOptions>(store).Section(Section(display, store: store));
+    private static OptionsWindow<GameOptions> Window(OptionsStore<GameOptions> store, IScreen? screen = null) =>
+        new OptionsWindow<GameOptions>(store).Section(Section(screen, store: store));
 
     private static void ChangeMode(OptionsWindow<GameOptions> window) =>
         window.Options.screen.windowMode = WindowMode.Windowed;
@@ -143,7 +135,7 @@ public sealed class ScreenSectionTests
     [Fact]
     public void A_Resolution_Change_Starts_A_Confirm_With_A_Live_Window()
     {
-        var window = Window(Store(), new GameDisplay());
+        var window = Window(Store(), FakeScreen.Live());
 
         window.Options.screen.resolutionWidth = 800;
         window.Options.screen.resolutionHeight = 600;
@@ -233,9 +225,9 @@ public sealed class ScreenSectionTests
     [Fact]
     public void A_VSync_Only_Change_Starts_No_Confirm()
     {
-        var display = new GameDisplay();
-        var store = StoreFor(display);
-        var window = Window(store, display);
+        var screen = new FakeScreen();
+        var store = StoreFor(screen);
+        var window = Window(store, screen);
 
         window.Options.screen.vSync = true;
         window.Apply();
@@ -244,31 +236,229 @@ public sealed class ScreenSectionTests
         Assert.True(store.Current.screen.vSync);
     }
 
-    [Fact]
-    public void The_Small_Game_Draws_The_Section_Headless()
+    private static Choice<ScreenSize>[] Resolutions(ScreenSection<GameOptions> section, GameOptions options) =>
+        ((DropdownRow<GameOptions, ScreenSize>)section.Rows.Single(r => r.Id == "Resolution")).Choices(options).ToArray();
+
+    private static DropdownRow<GameOptions, ScreenSize> ResolutionRow(ScreenSection<GameOptions> section) =>
+        (DropdownRow<GameOptions, ScreenSize>)section.Rows.Single(r => r.Id == "Resolution");
+
+    private static GameOptions Windowed(int display = 0) => new()
     {
-        var display = new GameDisplay();
-        var store = StoreFor(display);
-        var window = new OptionsWindow<GameOptions>(store).Section(Section(display, store: store));
-        using var run = ViewGame.Show(window.View);
+        screen = new ScreenOptions { windowMode = WindowMode.Windowed, displayIndex = display },
+    };
 
-        Assert.True(run.Element("VSync").Frame.Width > 0);
-        Assert.True(run.Element("WindowMode").Disabled == false);
+    [Fact]
+    public void Resolutions_Are_Those_Of_The_Chosen_Monitor()
+    {
+        var section = Section(FakeScreen.Live());
 
-        ViewGame.Click(run, "VSync");
-        ViewGame.Click(run, "Apply");
+        Assert.Equal(["1920x1080", "1600x900", "1280x720"], Resolutions(section, Windowed()).Select(c => c.Label));
+        Assert.Equal(["2560x1440", "1920x1080"], Resolutions(section, Windowed(display: 1)).Select(c => c.Label));
+    }
 
+    [Fact]
+    public void A_Size_In_Use_That_The_Monitor_Does_Not_List_Is_Offered_Too()
+    {
+        var screen = FakeScreen.Live();
+        screen.Size = new ScreenSize(1500, 800);
+        var options = Windowed();
+        options.screen.resolutionWidth = 1500;
+        options.screen.resolutionHeight = 800;
+
+        Assert.Contains("1500x800", Resolutions(Section(screen), options).Select(c => c.Label));
+    }
+
+    [Fact]
+    public void The_Display_Choices_List_Every_Monitor()
+    {
+        var section = Section(FakeScreen.Live());
+        var row = (DropdownRow<GameOptions, int>)section.Rows.Single(r => r.Id == "Display");
+
+        Assert.Equal(["Display 1: Panel", "Display 2: Second"], row.Choices(Windowed()).Select(c => c.Label));
+        Assert.Equal([0, 1], row.Choices(Windowed()).Select(c => c.Value));
+    }
+
+    [Fact]
+    public void Resolution_And_Display_Are_Enabled_With_Monitors_In_A_Window()
+    {
+        var section = Section(FakeScreen.Live());
+        var options = Windowed();
+
+        Assert.False(Disabled(section, "Resolution", options));
+        Assert.False(Disabled(section, "Display", options));
+    }
+
+    [Fact]
+    public void Resolution_Is_Disabled_In_Borderless_Even_With_Monitors()
+    {
+        var section = Section(FakeScreen.Live());
+        var options = Windowed();
+        options.screen.windowMode = WindowMode.BorderlessFullscreen;
+
+        Assert.True(Disabled(section, "Resolution", options));
+        Assert.False(Disabled(section, "Display", options));
+    }
+
+    [Fact]
+    public void Resolution_Shows_The_Pick_And_Stores_A_New_One()
+    {
+        var row = ResolutionRow(Section(FakeScreen.Live()));
+        var options = Windowed();
+        options.screen.resolutionWidth = 1600;
+        options.screen.resolutionHeight = 900;
+
+        Assert.Equal(new ScreenSize(1600, 900), row.Get(options));
+        row.Set(options, new ScreenSize(1280, 720));
+
+        Assert.Equal((1280, 720), (options.screen.resolutionWidth, options.screen.resolutionHeight));
+    }
+
+    [Fact]
+    public void Resolution_Shows_The_Monitors_Size_In_Fullscreen_Until_One_Is_Picked()
+    {
+        var row = ResolutionRow(Section(FakeScreen.Live()));
+        var options = Windowed();
+        options.screen.windowMode = WindowMode.Fullscreen;
+
+        Assert.Equal(new ScreenSize(1920, 1080), row.Get(options));
+    }
+
+    [Fact]
+    public void Resolution_Reset_Keeps_What_Is_Stored()
+    {
+        var row = ResolutionRow(Section(FakeScreen.Live()));
+        var options = Windowed();
+        options.screen.resolutionWidth = 1280;
+        options.screen.resolutionHeight = 720;
+
+        row.Reset(options);
+
+        Assert.Equal((1280, 720), (options.screen.resolutionWidth, options.screen.resolutionHeight));
+
+        var nothing = Windowed();
+        row.Reset(nothing);
+        Assert.Equal((0, 0), (nothing.screen.resolutionWidth, nothing.screen.resolutionHeight));
+    }
+
+    [Fact]
+    public void ReadLive_Takes_The_Size_And_Monitor_Of_The_Live_Window()
+    {
+        var screen = FakeScreen.Live();
+        screen.MonitorIndex = 1;
+        var options = new GameOptions();
+
+        Section(screen).ReadLive(options);
+
+        Assert.Equal(WindowMode.Windowed, options.screen.windowMode);
+        Assert.Equal((1600, 900), (options.screen.resolutionWidth, options.screen.resolutionHeight));
+        Assert.Equal(1, options.screen.displayIndex);
+    }
+
+    [Fact]
+    public void Apply_Takes_The_Live_Window_To_The_Applied_Options()
+    {
+        var screen = FakeScreen.Live();
+        var window = Window(Store(), screen);
+
+        window.Options.screen.windowMode = WindowMode.Fullscreen;
+        window.Options.screen.resolutionWidth = 1280;
+        window.Options.screen.resolutionHeight = 720;
+        window.Apply();
+
+        Assert.Equal(WindowMode.Fullscreen, screen.Mode);
+        Assert.Equal(new ScreenSize(1280, 720), screen.Size);
+    }
+
+    [Fact]
+    public void A_Resolution_Change_Changes_The_Live_Window_And_Asks_To_Keep_It()
+    {
+        var screen = FakeScreen.Live();
+        var window = Window(Store(), screen);
+
+        window.Options.screen.resolutionWidth = 1280;
+        window.Options.screen.resolutionHeight = 720;
+        window.Apply();
+
+        Assert.Equal(new ScreenSize(1280, 720), screen.Size);
+        Assert.NotNull(window.Confirm);
+    }
+
+    [Fact]
+    public void A_Resolution_Change_Goes_Back_On_The_Live_Window_When_The_Time_Runs_Out()
+    {
+        var screen = FakeScreen.Live();
+        var store = Store();
+        var window = Window(store, screen);
+        window.Options.screen.resolutionWidth = 1280;
+        window.Options.screen.resolutionHeight = 720;
+        window.Apply();
+
+        window.Update(14f);
+        Assert.Equal(new ScreenSize(1280, 720), screen.Size);
+        window.Update(2f);
+
+        Assert.Null(window.Confirm);
+        Assert.Equal(new ScreenSize(1600, 900), screen.Size);
+        Assert.Equal((1600, 900), (store.Current.screen.resolutionWidth, store.Current.screen.resolutionHeight));
+    }
+
+    [Fact]
+    public void A_Display_Change_Moves_The_Live_Window_And_Asks_To_Keep_It()
+    {
+        var screen = FakeScreen.Live();
+        var window = Window(Store(), screen);
+
+        window.Options.screen.displayIndex = 1;
+        window.Apply();
+
+        Assert.Equal(1, screen.MonitorIndex);
+        Assert.Equal("dialog-display-confirm-message", window.Confirm?.MessageKey);
+    }
+
+    [Fact]
+    public void A_Display_Change_Goes_Back_On_The_Live_Window_When_The_Time_Runs_Out()
+    {
+        var screen = FakeScreen.Live();
+        var store = Store();
+        var window = Window(store, screen);
+        window.Options.screen.displayIndex = 1;
+        window.Options.screen.vSync = true;
+        window.Apply();
+
+        window.Update(16f);
+
+        Assert.Equal(0, screen.MonitorIndex);
+        Assert.Equal(0, store.Current.screen.displayIndex);
         Assert.True(store.Current.screen.vSync);
+    }
+
+    [Fact]
+    public void A_Kept_Display_Change_Stays_On_The_Live_Window()
+    {
+        var screen = FakeScreen.Live();
+        var window = Window(Store(), screen);
+        window.Options.screen.displayIndex = 1;
+        window.Apply();
+
+        window.Confirm!.Keep();
+        window.Update(60f);
+
+        Assert.Equal(1, screen.MonitorIndex);
         Assert.Null(window.Confirm);
     }
 
     [Fact]
-    public void The_Resolution_Row_Draws_Disabled_Without_A_Monitor()
+    public void A_Window_Mode_Change_Goes_Back_On_The_Live_Window_When_The_Time_Runs_Out()
     {
-        var window = new OptionsWindow<GameOptions>(Store()).Section(Section());
-        using var run = ViewGame.Show(window.View);
+        var screen = FakeScreen.Live();
+        var window = Window(Store(), screen);
+        window.Options.screen.windowMode = WindowMode.BorderlessFullscreen;
+        window.Apply();
+        Assert.Equal(WindowMode.BorderlessFullscreen, screen.Mode);
 
-        Assert.True(run.Element("Resolution").Disabled);
-        Assert.True(run.Element("Display").Disabled);
+        window.Update(16f);
+
+        Assert.Equal(WindowMode.Windowed, screen.Mode);
+        Assert.Equal(new ScreenSize(1600, 900), screen.Size);
     }
 }

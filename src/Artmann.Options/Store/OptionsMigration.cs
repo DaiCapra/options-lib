@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Super;
 
 namespace Artmann.Options;
 
@@ -8,14 +7,13 @@ namespace Artmann.Options;
 public static class OptionsMigration
 {
     /// <summary>
-    /// Reads the file <see cref="UserData"/> keeps for <paramref name="fileType"/> as JSON and hands it to
-    /// <paramref name="migrate"/>. When that returns true the changed JSON is written back, through a temp file.
-    /// A missing or unreadable file is left alone. Call it before the first <c>UserData.Get</c> of the type.
+    /// Reads the JSON file at <paramref name="path"/> and hands it to <paramref name="migrate"/>. When that returns
+    /// true the changed JSON is written back, through a temp file. A missing or unreadable file is left alone. Call
+    /// it before the first load of the file.
     /// </summary>
     /// <returns>Whether the file was rewritten.</returns>
-    public static bool Run(UserData userData, Type fileType, Func<JsonObject, bool> migrate)
+    public static bool Run(string path, Func<JsonObject, bool> migrate)
     {
-        string path = Path.Combine(userData.Folder, fileType.Name + ".json");
         if (!File.Exists(path))
         {
             return false;

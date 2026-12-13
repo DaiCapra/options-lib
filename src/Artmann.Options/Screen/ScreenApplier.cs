@@ -1,5 +1,3 @@
-using Super;
-
 namespace Artmann.Options;
 
 /// <summary>
@@ -18,13 +16,13 @@ public sealed class ScreenApplier
     /// The window as the options say. The game decides whether to call it, such as only once the player has
     /// chosen a window, so a first launch keeps the window it opened with.
     /// </summary>
-    public void RestoreWindow(ScreenOptions options, GameDisplay display)
+    public void RestoreWindow(ScreenOptions options, IScreen screen)
     {
-        ScreenChoices.Apply(options, display);
+        ScreenChoices.Apply(options, screen);
     }
 
     /// <summary>Sets VSync, the frame cap and the render scale where they differ from what was last set.</summary>
-    public void Apply(ScreenOptions options, Graphics graphics, bool inMenu)
+    public void Apply(ScreenOptions options, IScreen screen, bool inMenu)
     {
         var menuCapped = inMenu && options.limitMenuFps;
         var maxFramesPerSecond = menuCapped && (options.targetFrameRate == 0 || options.targetFrameRate > MenuFrameRate)
@@ -34,15 +32,15 @@ public sealed class ScreenApplier
         if (frame != _frame)
         {
             _frame = frame;
-            graphics.Screen.Vsync = options.vSync;
-            graphics.Screen.MaxFramesPerSecond = maxFramesPerSecond;
+            screen.VSync = options.vSync;
+            screen.MaxFramesPerSecond = maxFramesPerSecond;
         }
 
         var scale = Math.Clamp(options.renderScale, 0.5f, 1f);
         if (scale != _renderScale)
         {
             _renderScale = scale;
-            graphics.Screen.RenderScale = scale;
+            screen.RenderScale = scale;
         }
     }
 
@@ -60,13 +58,13 @@ public sealed class ScreenApplier
     /// What the window is doing now over the stored options, which can differ when the window was resized. In
     /// borderless fullscreen the window's size is the monitor's, so the stored size is kept.
     /// </summary>
-    public static ScreenOptions ReadLive(ScreenOptions options, GameDisplay? display)
+    public static ScreenOptions ReadLive(ScreenOptions options, IScreen? screen)
     {
         var live = options;
-        if (display is not null)
+        if (screen is not null)
         {
-            live = live with { windowMode = display.Mode, displayIndex = display.MonitorIndex ?? live.displayIndex };
-            if (display.Mode != WindowMode.BorderlessFullscreen && display.Size is { } size)
+            live = live with { windowMode = screen.Mode, displayIndex = screen.MonitorIndex ?? live.displayIndex };
+            if (screen.Mode != WindowMode.BorderlessFullscreen && screen.Size is { } size)
             {
                 live = live with { resolutionWidth = size.Width, resolutionHeight = size.Height };
             }

@@ -1,5 +1,3 @@
-using Super;
-
 namespace Artmann.Options;
 
 /// <summary>
@@ -20,9 +18,9 @@ public sealed class OptionsStore<T> : IOptionsStore<T>
         Current = file.Load();
     }
 
-    /// <summary>Keeps options in <paramref name="userData"/>, or in memory when it is null.</summary>
-    public OptionsStore(UserData? userData)
-        : this(userData == null ? new MemoryOptionsFile<T>() : new UserDataOptionsFile<T>(userData))
+    /// <summary>Keeps options in the JSON file at <paramref name="path"/>, or in memory when it is null.</summary>
+    public OptionsStore(string? path)
+        : this(path == null ? new MemoryOptionsFile<T>() : new JsonOptionsFile<T>(path))
     {
     }
 

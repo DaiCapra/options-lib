@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="src/Artmann.Options/Artmann.Options.csproj" />
+  <Project Path="src/Artmann.Options.Super/Artmann.Options.Super.csproj" />
   <Project Path="tests/Artmann.Options.Tests/Artmann.Options.Tests.csproj" />
+  <Project Path="tests/Artmann.Options.Super.Tests/Artmann.Options.Super.Tests.csproj" />
 </Solution>
