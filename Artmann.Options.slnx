@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Artmann.Options/Artmann.Options.csproj" />
+  <Project Path="tests/Artmann.Options.Tests/Artmann.Options.Tests.csproj" />
+</Solution>

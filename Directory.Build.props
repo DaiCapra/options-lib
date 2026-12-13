@@ -1,0 +1,12 @@
+<Project>
+
+  <!-- A checkout elsewhere says where Super is in SuperRoot.user (not in git), or with -p:SuperRoot=. -->
+  <Import Project="SuperRoot.user" Condition="'$(SuperRoot)' == '' and Exists('SuperRoot.user')" />
+
+  <PropertyGroup>
+    <!-- Super beside this repo, or beside the game that holds this repo as lib/options-lib. -->
+    <SuperRoot Condition="'$(SuperRoot)' == '' and Exists('$(MSBuildThisFileDirectory)..\super\src\Super\Super.csproj')">$(MSBuildThisFileDirectory)..\super</SuperRoot>
+    <SuperRoot Condition="'$(SuperRoot)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\..\super\src\Super\Super.csproj')">$(MSBuildThisFileDirectory)..\..\..\super</SuperRoot>
+  </PropertyGroup>
+
+</Project>

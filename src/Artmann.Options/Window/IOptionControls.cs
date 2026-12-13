@@ -1,0 +1,98 @@
+using Super.Ui;
+
+namespace Artmann.Options;
+
+/// <summary>What every drawn row has: its id, label, state and the callback for right click.</summary>
+public interface IRowControl
+{
+    /// <summary>The id the drawn control gets.</summary>
+    string Id { get; }
+
+    /// <summary>The label text.</summary>
+    string Label { get; }
+
+    /// <summary>Whether the row is turned off.</summary>
+    bool Disabled { get; }
+
+    /// <summary>Sets the row's default. Call it on right click, unless <see cref="Disabled"/>.</summary>
+    Action Reset { get; }
+}
+
+/// <summary>A labelled on or off row.</summary>
+public sealed record ToggleControl(string Id, string Label, bool Disabled, bool Value, Action<bool> Change, Action Reset) : IRowControl;
+
+/// <summary>A labelled slider row, with the formatted value for the text beside it.</summary>
+public sealed record SliderControl(
+    string Id,
+    string Label,
+    bool Disabled,
+    float Min,
+    float Max,
+    float Step,
+    float Value,
+    string ValueText,
+    Action<float> Change,
+    Action Reset) : IRowControl;
+
+/// <summary>A labelled row to pick one of several values.</summary>
+public sealed record DropdownControl<TValue>(
+    string Id,
+    string Label,
+    bool Disabled,
+    TValue Value,
+    IReadOnlyList<Choice<TValue>> Choices,
+    Action<TValue> Change,
+    Action Reset) : IRowControl;
+
+/// <summary>A labelled row with a line of text.</summary>
+public sealed record TextControl(
+    string Id,
+    string Label,
+    bool Disabled,
+    string Placeholder,
+    string Value,
+    Action<string> Change,
+    Action Reset) : IRowControl;
+
+/// <summary>A button of the window's frame.</summary>
+public sealed record FrameButton(string Id, string Label, Action Click, bool Enabled);
+
+/// <summary>What the window's frame holds: the content, then the buttons, extras of the tab first.</summary>
+public sealed record FrameControl(UiView Content, IReadOnlyList<FrameButton> Buttons);
+
+/// <summary>The question to keep a change, with the seconds left before it's undone.</summary>
+public sealed record ConfirmControl(string Message, int SecondsLeft, string KeepLabel, string RevertLabel, Action Keep, Action Revert);
+
+/// <summary>
+/// How the window looks. It knows nothing of themes: a game implements it with its own controls, or uses
+/// <see cref="PlainOptionControls"/>. A row kind of the game's own is drawn with <c>OptionsWindow.Draw</c>, not here.
+/// </summary>
+public interface IOptionControls
+{
+    /// <summary>A labelled on or off row.</summary>
+    UiView Toggle(ToggleControl control);
+
+    /// <summary>A labelled slider row with its value text.</summary>
+    UiView Slider(SliderControl control);
+
+    /// <summary>A labelled row to pick one value of a list.</summary>
+    UiView Dropdown<TValue>(DropdownControl<TValue> control);
+
+    /// <summary>A labelled row with a line of text.</summary>
+    UiView Text(TextControl control);
+
+    /// <summary>The tab bar over the page of the selected tab.</summary>
+    UiView Tabs(IReadOnlyList<string> labels, int selected, Action<int> change, UiView page);
+
+    /// <summary>The search bar.</summary>
+    UiView Search(string query, string placeholder, Action<string> change);
+
+    /// <summary>The scrolled list of rows.</summary>
+    UiView List(IReadOnlyList<UiView> rows);
+
+    /// <summary>The frame round the content, with its buttons. Only used by <c>OptionsWindow.View</c>.</summary>
+    UiView Frame(FrameControl control);
+
+    /// <summary>The prompt to keep a change or let it revert. Only used by <c>OptionsWindow.View</c>.</summary>
+    UiView Confirm(ConfirmControl control);
+}
