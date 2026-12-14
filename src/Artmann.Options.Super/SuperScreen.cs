@@ -1,6 +1,6 @@
 using Super;
-using EngineMode = global::Super.WindowMode;
-using EngineSize = global::Super.WindowSize;
+using EngineMode = Super.WindowMode;
+using EngineSize = Super.WindowSize;
 
 namespace Artmann.Options.Super;
 
