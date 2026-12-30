@@ -9,6 +9,12 @@ public sealed record OptionsWindowSettings
     /// <summary>Whether a tab has a search bar unless it says otherwise.</summary>
     public bool Search { get; init; } = true;
 
+    /// <summary>
+    /// Whether the window has one search bar over its tabs, which finds rows in all of them, instead of one a tab.
+    /// The tabs' own search flags are ignored then.
+    /// </summary>
+    public bool SharedSearch { get; init; }
+
     /// <summary>Whether a label matches a query (label, query). The default ignores case and looks anywhere in the label.</summary>
     public Func<string, string, bool> Matches { get; init; } =
         (label, query) => label.Contains(query, StringComparison.OrdinalIgnoreCase);
@@ -21,6 +27,9 @@ public sealed record OptionsWindowSettings
 
     /// <summary>The key of the search bar's hint.</summary>
     public string SearchKey { get; init; } = "Search";
+
+    /// <summary>The key of the text shown when a shared search finds nothing.</summary>
+    public string SearchEmptyKey { get; init; } = "No matches";
 
     /// <summary>The key of the Apply button.</summary>
     public string ApplyKey { get; init; } = "Apply";

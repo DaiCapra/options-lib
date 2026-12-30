@@ -81,7 +81,10 @@ public interface IOptionControls
     /// <summary>A labelled row with a line of text.</summary>
     UiView Text(TextControl control);
 
-    /// <summary>The tab bar over the page of the selected tab.</summary>
+    /// <summary>
+    /// The tab bar over the page of the selected tab. <paramref name="selected"/> is -1 while a shared search shows
+    /// its matches: the page is theirs then, and no tab is the open one.
+    /// </summary>
     UiView Tabs(IReadOnlyList<string> labels, int selected, Action<int> change, UiView page);
 
     /// <summary>The search bar.</summary>
@@ -92,6 +95,15 @@ public interface IOptionControls
 
     /// <summary>A page of rows: the list, with the search bar over it when the tab has one (null when it has none).</summary>
     UiView Page(UiView? search, UiView list);
+
+    /// <summary>The search bar shared by every tab, over the tabs.</summary>
+    UiView SharedSearch(UiView search, UiView tabs) => new VStack(HorizontalAlignment.Leading, 8f) { search, tabs };
+
+    /// <summary>The name of a tab over its matches of a shared search.</summary>
+    UiView Heading(string label) => new Text(label);
+
+    /// <summary>What shows when a shared search finds nothing.</summary>
+    UiView NoMatches(string text) => new Text(text);
 
     /// <summary>What shows when the window has no tabs.</summary>
     UiView Empty();

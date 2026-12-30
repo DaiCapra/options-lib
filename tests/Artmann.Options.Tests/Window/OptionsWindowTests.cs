@@ -158,6 +158,50 @@ public sealed class OptionsWindowTests
     }
 
     [Fact]
+    public void A_Shared_Search_Is_One_Query_For_Every_Tab()
+    {
+        var (window, _) = Make(new OptionsWindowSettings { SharedSearch = true });
+        Assert.False(window.HasSearch);
+        Assert.False(window.IsSearchingAll);
+
+        window.Query = "volume";
+        window.SelectedTab = 1;
+
+        Assert.True(window.IsSearchingAll);
+        Assert.Equal("volume", window.Query);
+        Assert.Empty(window.VisibleRows(0));
+        Assert.Equal(["Volume"], window.VisibleRows(1).Select(c => c.Row.Id));
+
+        window.Open();
+
+        Assert.Equal("", window.Query);
+    }
+
+    [Fact]
+    public void A_Shared_Search_Hides_The_Buttons_Of_The_Open_Tab()
+    {
+        var window = new OptionsWindow<TestOptions>(new FakeStore(), new OptionsWindowSettings { SharedSearch = true })
+            .Tab("keys", buttons: [new TabButton("ResetKeys", "Reset", () => { })]);
+        Assert.Single(window.Buttons);
+
+        window.Query = "a";
+
+        Assert.Empty(window.Buttons);
+    }
+
+    [Fact]
+    public void A_Hidden_Row_Is_Left_Out_While_It_Is_Hidden()
+    {
+        var window = new OptionsWindow<TestOptions>(new FakeStore())
+            .Tab("x", VSync with { Hidden = o => o.Quality == "high" });
+        Assert.Empty(window.VisibleRows());
+
+        window.Options.Quality = "low";
+
+        Assert.Single(window.VisibleRows());
+    }
+
+    [Fact]
     public void Apply_Immediately_Stores_Every_Change()
     {
         var (window, store) = Make(new OptionsWindowSettings { ApplyImmediately = true });

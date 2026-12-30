@@ -245,6 +245,70 @@ public sealed class OptionsViewTests
     }
 
     [Fact]
+    public void A_Shared_Search_Draws_The_Matches_Of_Every_Tab_Under_Their_Names()
+    {
+        var counter = new CountingControls();
+        var window = new OptionsWindow<TestOptions>(new FakeStore(), new OptionsWindowSettings { SharedSearch = true })
+            .Tab("display", VSync, Name)
+            .Tab("audio", Volume());
+        var asked = new List<string>();
+        var view = new OptionsView<TestOptions>(window, counter)
+            .Tab("keys", () => new Text("keys"), matches: query =>
+            {
+                asked.Add(query);
+                return [new Text("a key")];
+            })
+            .Tab("other", () => new Text("other"));
+
+        view.Content();
+        Assert.Equal((1, 0), (counter.Searches, counter.Selected));
+        Assert.Empty(counter.Headings);
+
+        window.Query = "volume";
+        view.Content();
+
+        Assert.Equal(["audio", "keys"], counter.Headings);
+        Assert.Equal(["volume"], asked);
+        Assert.Equal(-1, counter.Selected);
+        Assert.Equal(0, counter.EmptySearches);
+    }
+
+    [Fact]
+    public void A_Shared_Search_Without_Matches_Says_So()
+    {
+        var counter = new CountingControls();
+        var (window, view) = Make(new OptionsWindowSettings { SharedSearch = true }, counter);
+        window.Query = "zzz";
+
+        view.Content();
+
+        Assert.Empty(counter.Headings);
+        Assert.Equal(1, counter.EmptySearches);
+    }
+
+    [Fact]
+    public void Picking_A_Tab_Ends_A_Shared_Search()
+    {
+        var counter = new CountingControls();
+        var (window, view) = Make(new OptionsWindowSettings { SharedSearch = true }, counter);
+        window.Query = "name";
+        view.Content();
+
+        counter.SelectTab!(1);
+
+        Assert.Equal(("", 1), (window.Query, window.SelectedTab));
+    }
+
+    [Fact]
+    public void The_Plain_Controls_Draw_A_Shared_Search()
+    {
+        var (window, view) = Make(new OptionsWindowSettings { SharedSearch = true });
+        window.Query = "name";
+
+        Assert.NotNull(view.View());
+    }
+
+    [Fact]
     public void The_Tabs_Get_Their_Labels_And_Selection_And_Change_The_Window()
     {
         var counter = new CountingControls();
@@ -317,6 +381,12 @@ public sealed class OptionsViewTests
 
         public int Searches { get; private set; }
 
+        public int EmptySearches { get; private set; }
+
+        public int Selected { get; private set; }
+
+        public List<string> Headings { get; } = [];
+
         public int Overlays { get; private set; }
 
         public Action<string>? SetQuery { get; private set; }
@@ -341,7 +411,20 @@ public sealed class OptionsViewTests
         {
             TabLabels = labels.ToArray();
             SelectTab = change;
+            Selected = selected;
             return page;
+        }
+
+        public UiView Heading(string label)
+        {
+            Headings.Add(label);
+            return new Text(label);
+        }
+
+        public UiView NoMatches(string text)
+        {
+            EmptySearches++;
+            return new Text(text);
         }
 
         public UiView Search(string query, string placeholder, Action<string> change)

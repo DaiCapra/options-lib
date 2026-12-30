@@ -63,6 +63,8 @@ public sealed class PlainOptionControls : IOptionControls
     /// <inheritdoc />
     public UiView Tabs(IReadOnlyList<string> labels, int selected, Action<int> change, UiView page)
     {
+        // Super's tab view always has a picked tab, so the matches of a shared search go in the first.
+        selected = Math.Max(selected, 0);
         var tabs = new TabView(selected, change);
         for (var i = 0; i < labels.Count; i++)
         {

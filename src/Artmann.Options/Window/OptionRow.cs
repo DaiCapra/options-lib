@@ -12,6 +12,9 @@ public abstract record OptionRow<T>(string Id, string LabelKey)
 {
     /// <summary>Whether the row is turned off for these options. Null means never.</summary>
     public Func<T, bool>? Disabled { get; init; }
+
+    /// <summary>Whether the row is left out for these options, from its tab and from searches. Null means never.</summary>
+    public Func<T, bool>? Hidden { get; init; }
 }
 
 /// <summary>A row that right click can set back to its default. A new row kind opts in by implementing it.</summary>

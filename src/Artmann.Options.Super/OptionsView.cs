@@ -11,6 +11,7 @@ public sealed class OptionsView<T>
     where T : class
 {
     private readonly Dictionary<string, Func<UiView>> _custom = [];
+    private readonly Dictionary<string, Func<string, IReadOnlyList<UiView>>> _customMatches = [];
     private readonly List<UiView> _shown = [];
     private readonly Action<int> _selectTab;
     private readonly Action<string> _setQuery;
@@ -23,7 +24,7 @@ public sealed class OptionsView<T>
         Controls = controls ?? new PlainOptionControls();
         Drawers = new OptionRowDrawers<T>(Controls);
         // One delegate each, so a control that memoizes on its callback sees the same one every frame.
-        _selectTab = index => Window.SelectedTab = index;
+        _selectTab = SelectTab;
         _setQuery = text => Window.Query = text;
     }
 
@@ -45,10 +46,22 @@ public sealed class OptionsView<T>
         return this;
     }
 
-    /// <summary>Adds a tab that is a view of the host's own, which can read and edit the window's options.</summary>
-    public OptionsView<T> Tab(string name, Func<UiView> customView, IEnumerable<TabButton>? buttons = null)
+    /// <summary>
+    /// Adds a tab that is a view of the host's own, which can read and edit the window's options.
+    /// <paramref name="matches"/> gives its rows for the text of a shared search; without it a search leaves the tab out.
+    /// </summary>
+    public OptionsView<T> Tab(
+        string name,
+        Func<UiView> customView,
+        IEnumerable<TabButton>? buttons = null,
+        Func<string, IReadOnlyList<UiView>>? matches = null)
     {
         _custom[name] = customView;
+        if (matches is not null)
+        {
+            _customMatches[name] = matches;
+        }
+
         Window.Tab(name, buttons: buttons);
         return this;
     }
@@ -80,7 +93,15 @@ public sealed class OptionsView<T>
             return Controls.Empty();
         }
 
-        return Controls.Tabs(Window.TabLabels(), Window.SelectedTab, _selectTab, Page());
+        if (!Window.Settings.SharedSearch)
+        {
+            return Controls.Tabs(Window.TabLabels(), Window.SelectedTab, _selectTab, Page());
+        }
+
+        var tabs = Window.IsSearchingAll
+            ? Controls.Tabs(Window.TabLabels(), -1, _selectTab, Matches())
+            : Controls.Tabs(Window.TabLabels(), Window.SelectedTab, _selectTab, Page());
+        return Controls.SharedSearch(SearchBar(), tabs);
     }
 
     /// <summary>Everything, frame and buttons included, through the controls. A confirmation is shown over it.</summary>
@@ -111,6 +132,51 @@ public sealed class OptionsView<T>
             confirm.Revert)));
     }
 
+    // A tab picked during a shared search opens in full, so the search ends.
+    private void SelectTab(int index)
+    {
+        Window.SelectedTab = index;
+        if (Window.Settings.SharedSearch)
+        {
+            Window.Query = "";
+        }
+    }
+
+    private UiView SearchBar() =>
+        Controls.Search(Window.Query, Window.Settings.Label(Window.Settings.SearchKey), _setQuery);
+
+    // The matches of every tab, each tab's under its name.
+    private UiView Matches()
+    {
+        _shown.Clear();
+        for (var tab = 0; tab < Window.TabNames.Count; tab++)
+        {
+            var name = Window.TabNames[tab];
+            var heading = _shown.Count;
+            foreach (var context in Window.VisibleRows(tab))
+            {
+                _shown.Add(Drawers.Build(context.Row, context));
+            }
+
+            if (_customMatches.TryGetValue(name, out var matches))
+            {
+                _shown.AddRange(matches(Window.Query));
+            }
+
+            if (_shown.Count > heading)
+            {
+                _shown.Insert(heading, Controls.Heading(Window.Settings.Label(name)));
+            }
+        }
+
+        if (_shown.Count == 0)
+        {
+            _shown.Add(Controls.NoMatches(Window.Settings.Label(Window.Settings.SearchEmptyKey)));
+        }
+
+        return Controls.List(_shown.ToArray());
+    }
+
     private UiView Page()
     {
         if (_custom.TryGetValue(Window.TabNames[Window.SelectedTab], out var custom))
@@ -125,9 +191,7 @@ public sealed class OptionsView<T>
         }
 
         var list = Controls.List(_shown.ToArray());
-        var search = Window.HasSearch
-            ? Controls.Search(Window.Query, Window.Settings.Label(Window.Settings.SearchKey), _setQuery)
-            : null;
+        var search = Window.HasSearch ? SearchBar() : null;
         return Controls.Page(search, list);
     }
 }

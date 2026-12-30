@@ -1,7 +1,7 @@
 namespace Artmann.Options;
 
 /// <summary>
-/// The model of an options window: tabs of rows, a search query per tab, a working copy, and Apply, Ok and Cancel.
+/// The model of an options window: tabs of rows, a search query per tab or one for all of them, a working copy, and Apply, Ok and Cancel.
 /// It draws nothing. A view layer reads <see cref="TabLabels"/>, <see cref="VisibleRows"/> and the rest each frame
 /// and calls <see cref="Apply"/>, <see cref="Ok"/> and <see cref="Cancel"/> from its buttons.
 /// </summary>
@@ -19,6 +19,7 @@ public sealed class OptionsWindow<T>
     private readonly List<string> _tabLabels = [];
     private T _baseline;
     private int _selected;
+    private string _sharedQuery = "";
 
     /// <summary>A window over this store.</summary>
     public OptionsWindow(IOptionsStore<T> store, OptionsWindowSettings? settings = null)
@@ -84,19 +85,26 @@ public sealed class OptionsWindow<T>
         return _tabLabels;
     }
 
-    /// <summary>The extra buttons of the open tab, for a host that draws its own.</summary>
-    public IReadOnlyList<TabButton> Buttons => _tabs.Count == 0 ? [] : _tabs[_selected].Buttons;
+    /// <summary>The extra buttons of the open tab, for a host that draws its own. None while a shared search shows its matches.</summary>
+    public IReadOnlyList<TabButton> Buttons => _tabs.Count == 0 || IsSearchingAll ? [] : _tabs[_selected].Buttons;
 
-    /// <summary>Whether the open tab has a search bar.</summary>
-    public bool HasSearch => _tabs.Count > 0 && _tabs[_selected].Search;
+    /// <summary>Whether the open tab has a search bar of its own. Never with a shared search.</summary>
+    public bool HasSearch => !_settings.SharedSearch && _tabs.Count > 0 && _tabs[_selected].Search;
 
-    /// <summary>The search text of the open tab.</summary>
+    /// <summary>Whether a shared search has a text, so the matches of every tab show in place of the open one.</summary>
+    public bool IsSearchingAll => _settings.SharedSearch && Query.Length > 0;
+
+    /// <summary>The search text of the open tab, or of the whole window with a shared search.</summary>
     public string Query
     {
-        get => _tabs.Count == 0 ? "" : _queries[_selected];
+        get => _tabs.Count == 0 ? "" : _settings.SharedSearch ? _sharedQuery : _queries[_selected];
         set
         {
-            if (_tabs.Count > 0)
+            if (_settings.SharedSearch)
+            {
+                _sharedQuery = _tabs.Count > 0 ? value : "";
+            }
+            else if (_tabs.Count > 0)
             {
                 _queries[_selected] = value;
             }
@@ -152,6 +160,7 @@ public sealed class OptionsWindow<T>
 
         _baseline = _store.Copy(Options);
         _selected = 0;
+        _sharedQuery = "";
         for (var i = 0; i < _queries.Count; i++)
         {
             _queries[i] = "";
@@ -248,7 +257,10 @@ public sealed class OptionsWindow<T>
     /// The rows of the open tab that match its search, each with its label, whether it is disabled and the working
     /// copy as they are now. The same list each call, filled in again by it; so is each context.
     /// </summary>
-    public IReadOnlyList<RowContext<T>> VisibleRows()
+    public IReadOnlyList<RowContext<T>> VisibleRows() => VisibleRows(_selected);
+
+    /// <summary>The rows of one tab that match the search, as <see cref="VisibleRows()"/>. It fills in the same list.</summary>
+    public IReadOnlyList<RowContext<T>> VisibleRows(int tab)
     {
         _visible.Clear();
         if (_tabs.Count == 0)
@@ -256,9 +268,14 @@ public sealed class OptionsWindow<T>
             return _visible;
         }
 
-        var query = _queries[_selected];
-        foreach (var row in _tabs[_selected].Rows)
+        var query = _settings.SharedSearch ? _sharedQuery : _queries[tab];
+        foreach (var row in _tabs[tab].Rows)
         {
+            if (row.Hidden?.Invoke(Options) == true)
+            {
+                continue;
+            }
+
             var context = ContextOf(row);
             context.Label = _settings.Label(row.LabelKey);
             if (query.Length > 0 && !_settings.Matches(context.Label, query))
